@@ -1,11 +1,11 @@
 """Simulation control and telemetry readings endpoints."""
-from flask import Blueprint, jsonify, request
+from flask import Blueprint, current_app, jsonify, request
 
 from ..auth import login_required
 from ..extensions import db
-from ..models import SensorReading, Shipment
+from ..models import SensorReading, Shipment, utcnow
 from ..services.analytics import downsample, shipment_readings, shipment_stats
-from ..services.simulation_engine import SimulationError, engine
+from ..services.simulation_engine import SimulationError, engine, step_shipment
 from ..utils import ApiError, error_response, get_json, parse_choice, parse_float
 
 sim_bp = Blueprint("simulation", __name__, url_prefix="/api")
@@ -83,6 +83,31 @@ def get_readings(shipment_id):
     shipment = db.session.get(Shipment, shipment_id)
     if not shipment:
         raise ApiError("Shipment not found", 404)
+
+    # On serverless runtimes without a background simulator thread, advance an
+    # active In Transit shipment when polled after its interval has elapsed.
+    if (
+        current_app.config.get("SIM_ON_DEMAND_STEP")
+        and not engine.running
+        and shipment.status == "In Transit"
+        and shipment.sim_state is not None
+    ):
+        with engine.lock:
+            db.session.refresh(shipment)
+            if shipment.status == "In Transit" and shipment.sim_state is not None:
+                last_reading = (
+                    SensorReading.query.filter_by(shipment_id=shipment.id)
+                    .order_by(SensorReading.sequence.desc())
+                    .first()
+                )
+                interval = float(shipment.sim_interval_seconds or 2.0)
+                should_step = last_reading is None or (
+                    (utcnow() - last_reading.recorded_at).total_seconds() >= interval
+                )
+                if should_step:
+                    predict_every = current_app.config.get("SIM_PREDICT_EVERY_N_READINGS", 12)
+                    step_shipment(shipment, predict_every=predict_every)
+                    db.session.commit()
 
     since_seq = request.args.get("since_seq", type=int)
     limit = request.args.get("limit", default=500, type=int)

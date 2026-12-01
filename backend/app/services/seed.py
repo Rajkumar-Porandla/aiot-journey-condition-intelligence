@@ -2,6 +2,8 @@
 import random
 from datetime import datetime, timedelta, timezone
 
+from sqlalchemy.exc import IntegrityError
+
 from ..core import exposure, sensor_model
 from ..core.locations import LOCATIONS
 from ..core.product_defaults import CATEGORY_KEYS, default_profile
@@ -99,7 +101,10 @@ def ensure_default_profiles():
                 is_default=True,
             )
             db.session.add(profile)
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
 
 
 def seed_database():
@@ -128,7 +133,11 @@ def seed_database():
         operator.set_password("Operator@1234")
         db.session.add(operator)
 
-    db.session.commit()
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        admin = User.query.filter_by(username="admin").first()
 
     # Seed shipments if none exist
     if Shipment.query.count() == 0:
@@ -190,7 +199,7 @@ def seed_database():
                     shipment_id=shipment.id,
                     sequence=r["sequence"],
                     timestamp=ts,
-                    recorded_at=ts,
+                    recorded_at=min(ts, now - timedelta(seconds=10)),
                     temperature=r["temperature"],
                     humidity=r["humidity"],
                     latitude=r["latitude"],
@@ -271,5 +280,8 @@ def seed_database():
             except Exception as e:
                 print(f"Skipping seed prediction for {item['code']}: {e}")
 
-        db.session.commit()
+        try:
+            db.session.commit()
+        except IntegrityError:
+            db.session.rollback()
 
