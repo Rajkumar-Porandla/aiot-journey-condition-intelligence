@@ -513,9 +513,9 @@ def train_case_model(case, cases_root: Path, config: dict) -> dict:
     # Hyperparameters (bounded for safe interactive & serverless execution)
     hp = config.get("hyperparameters") or {}
     try:
-        n_estimators = max(20, min(200, int(hp.get("n_estimators", 100))))
-        max_depth = max(4, min(24, int(hp.get("max_depth", 14))))
-        min_samples_leaf = max(1, min(20, int(hp.get("min_samples_leaf", 3))))
+        n_estimators = max(20, min(200, int(hp.get("n_estimators", 120))))
+        max_depth = max(4, min(24, int(hp.get("max_depth", 18))))
+        min_samples_leaf = max(1, min(20, int(hp.get("min_samples_leaf", 2))))
         test_size = max(0.10, min(0.35, float(hp.get("test_size", 0.20))))
     except (TypeError, ValueError):
         raise CaseValidationError("Invalid hyperparameter values.")
@@ -581,6 +581,7 @@ def train_case_model(case, cases_root: Path, config: dict) -> dict:
         n_estimators=n_estimators,
         max_depth=max_depth,
         min_samples_leaf=min_samples_leaf,
+        max_features=0.7,
         random_state=42,
         n_jobs=1,
     )
@@ -594,7 +595,12 @@ def train_case_model(case, cases_root: Path, config: dict) -> dict:
     }
 
     if y_cls is not None:
-        clf = RandomForestClassifier(class_weight="balanced", **common)
+        _, train_counts = np.unique(y_cls[train_idx], return_counts=True)
+        imbalance_ratio = float(train_counts.max() / max(train_counts.min(), 1))
+        # Use balanced class weights only under substantial imbalance so well-balanced
+        # datasets retain calibrated decision boundaries and higher accuracy.
+        cls_weight = "balanced_subsample" if imbalance_ratio >= 3.0 else None
+        clf = RandomForestClassifier(class_weight=cls_weight, **common)
         clf.fit(X_train, y_cls[train_idx])
         pred_cls = clf.predict(X_test)
         labels = [str(c) for c in clf.classes_]

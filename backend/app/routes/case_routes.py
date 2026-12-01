@@ -111,7 +111,7 @@ def create_case():
         class_target=suggested["class_target"],
         reg_target=suggested["reg_target"],
         group_column=suggested["group_column"],
-        hyperparameters={"n_estimators": 100, "max_depth": 14, "min_samples_leaf": 3, "test_size": 0.2},
+        hyperparameters={"n_estimators": 120, "max_depth": 18, "min_samples_leaf": 2, "test_size": 0.2},
         status="draft",
         created_by_id=g.current_user.id,
     )

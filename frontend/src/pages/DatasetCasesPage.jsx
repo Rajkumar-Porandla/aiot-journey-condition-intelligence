@@ -56,11 +56,12 @@ export default function DatasetCasesPage() {
   const [trainClassTarget, setTrainClassTarget] = useState('');
   const [trainRegTarget, setTrainRegTarget] = useState('');
   const [trainGroupCol, setTrainGroupCol] = useState('');
-  const [trainTrees, setTrainTrees] = useState(100);
-  const [trainDepth, setTrainDepth] = useState(14);
-  const [trainMinLeaf, setTrainMinLeaf] = useState(3);
+  const [trainTrees, setTrainTrees] = useState(120);
+  const [trainDepth, setTrainDepth] = useState(18);
+  const [trainMinLeaf, setTrainMinLeaf] = useState(2);
   const [trainTestSize, setTrainTestSize] = useState(0.2);
   const [training, setTraining] = useState(false);
+  const [permView, setPermView] = useState('regressor');
 
   // Single Interactive Prediction state
   const [paramValues, setParamValues] = useState({});
@@ -81,9 +82,9 @@ export default function DatasetCasesPage() {
     setTrainRegTarget(detail.reg_target || '');
     setTrainGroupCol(detail.group_column || '');
     const hp = detail.hyperparameters || {};
-    setTrainTrees(hp.n_estimators ?? 100);
-    setTrainDepth(hp.max_depth ?? 14);
-    setTrainMinLeaf(hp.min_samples_leaf ?? 3);
+    setTrainTrees(hp.n_estimators ?? 120);
+    setTrainDepth(hp.max_depth ?? 18);
+    setTrainMinLeaf(hp.min_samples_leaf ?? 2);
     setTrainTestSize(hp.test_size ?? 0.2);
     setParamValues(buildInitialParams(detail));
     setLatestResult(detail.recent_predictions?.[0] || null);
@@ -324,20 +325,22 @@ export default function DatasetCasesPage() {
   };
 
   // ---------------- Chart Data ----------------
-  const permItems =
-    activeCase?.metrics?.permutation_importance?.regressor ||
-    activeCase?.metrics?.permutation_importance?.classifier ||
-    [];
+  const regPerm = activeCase?.metrics?.permutation_importance?.regressor || [];
+  const clfPerm = activeCase?.metrics?.permutation_importance?.classifier || [];
+  const hasBothPerm = regPerm.length > 0 && clfPerm.length > 0;
+  const activePermKey = hasBothPerm ? permView : regPerm.length > 0 ? 'regressor' : 'classifier';
+  const permItems = activePermKey === 'regressor' ? regPerm : clfPerm;
 
   const permChartData = {
     labels: permItems.map((i) => i.label),
     datasets: [
       {
-        label: activeCase?.metrics?.permutation_importance?.regressor
-          ? 'Permutation Importance (R² drop)'
-          : 'Permutation Importance (Accuracy drop)',
+        label:
+          activePermKey === 'regressor'
+            ? 'Permutation Importance (R² drop)'
+            : 'Permutation Importance (Accuracy drop)',
         data: permItems.map((i) => i.importance),
-        backgroundColor: '#0d9488',
+        backgroundColor: activePermKey === 'regressor' ? '#0d9488' : '#0369a1',
         borderRadius: 4,
       },
     ],
@@ -856,6 +859,12 @@ export default function DatasetCasesPage() {
                             {activeCase.metrics.classification.f1_macro.toFixed(3)}
                           </span>
                         </div>
+                        <div className="stat-card">
+                          <span className="stat-label">Precision / Recall</span>
+                          <span className="stat-value" style={{ fontSize: '20px' }}>
+                            {(activeCase.metrics.classification.precision_macro * 100).toFixed(1)}% / {(activeCase.metrics.classification.recall_macro * 100).toFixed(1)}%
+                          </span>
+                        </div>
                       </>
                     )}
                     {activeCase.metrics.regression && (
@@ -912,6 +921,24 @@ export default function DatasetCasesPage() {
                             Split: {activeCase.metrics.dataset?.split} · Version: {activeCase.model_version}
                           </p>
                         </div>
+                        {hasBothPerm && (
+                          <div style={{ display: 'flex', gap: '6px' }}>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${activePermKey === 'regressor' ? 'btn-primary' : 'btn-secondary'}`}
+                              onClick={() => setPermView('regressor')}
+                            >
+                              Regressor (R²)
+                            </button>
+                            <button
+                              type="button"
+                              className={`btn btn-sm ${activePermKey === 'classifier' ? 'btn-primary' : 'btn-secondary'}`}
+                              onClick={() => setPermView('classifier')}
+                            >
+                              Classifier (Acc)
+                            </button>
+                          </div>
+                        )}
                       </div>
                       <div style={{ height: '260px' }}>
                         <Bar
@@ -927,42 +954,76 @@ export default function DatasetCasesPage() {
                   )}
 
                   {activeCase.metrics.classification?.confusion_matrix && (
-                    <div className="card">
-                      <div className="card-header">
-                        <h3 className="card-title">Held-Out Classification Confusion Matrix</h3>
-                      </div>
-                      <div className="table-responsive">
-                        <table className="data-table" style={{ minWidth: '400px' }}>
-                          <thead>
-                            <tr>
-                              <th>Actual \ Predicted</th>
-                              {activeCase.metrics.classification.confusion_matrix.labels.map((lbl) => (
-                                <th key={lbl}>{lbl}</th>
-                              ))}
-                            </tr>
-                          </thead>
-                          <tbody>
-                            {activeCase.metrics.classification.confusion_matrix.matrix.map((row, rIdx) => (
-                              <tr key={rIdx}>
-                                <td style={{ fontWeight: '700' }}>
-                                  {activeCase.metrics.classification.confusion_matrix.labels[rIdx]}
-                                </td>
-                                {row.map((val, cIdx) => (
-                                  <td
-                                    key={cIdx}
-                                    style={{
-                                      fontWeight: rIdx === cIdx ? '700' : '400',
-                                      backgroundColor: rIdx === cIdx ? '#f0fdfa' : 'transparent',
-                                    }}
-                                  >
-                                    {val}
-                                  </td>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(340px, 1fr))', gap: '20px' }}>
+                      <div className="card" style={{ marginBottom: 0 }}>
+                        <div className="card-header">
+                          <h3 className="card-title">Held-Out Classification Confusion Matrix</h3>
+                        </div>
+                        <div className="table-responsive">
+                          <table className="data-table" style={{ minWidth: '320px' }}>
+                            <thead>
+                              <tr>
+                                <th>Actual \ Predicted</th>
+                                {activeCase.metrics.classification.confusion_matrix.labels.map((lbl) => (
+                                  <th key={lbl}>{lbl}</th>
                                 ))}
                               </tr>
-                            ))}
-                          </tbody>
-                        </table>
+                            </thead>
+                            <tbody>
+                              {activeCase.metrics.classification.confusion_matrix.matrix.map((row, rIdx) => (
+                                <tr key={rIdx}>
+                                  <td style={{ fontWeight: '700' }}>
+                                    {activeCase.metrics.classification.confusion_matrix.labels[rIdx]}
+                                  </td>
+                                  {row.map((val, cIdx) => (
+                                    <td
+                                      key={cIdx}
+                                      style={{
+                                        fontWeight: rIdx === cIdx ? '700' : '400',
+                                        backgroundColor: rIdx === cIdx ? '#f0fdfa' : 'transparent',
+                                      }}
+                                    >
+                                      {val}
+                                    </td>
+                                  ))}
+                                </tr>
+                              ))}
+                            </tbody>
+                          </table>
+                        </div>
                       </div>
+
+                      {activeCase.metrics.classification.per_class?.length > 0 && (
+                        <div className="card" style={{ marginBottom: 0 }}>
+                          <div className="card-header">
+                            <h3 className="card-title">Per-Class Classification Report</h3>
+                          </div>
+                          <div className="table-responsive">
+                            <table className="data-table" style={{ minWidth: '320px' }}>
+                              <thead>
+                                <tr>
+                                  <th>Class</th>
+                                  <th>Precision</th>
+                                  <th>Recall</th>
+                                  <th>F1-Score</th>
+                                  <th>Support</th>
+                                </tr>
+                              </thead>
+                              <tbody>
+                                {activeCase.metrics.classification.per_class.map((row) => (
+                                  <tr key={row.class}>
+                                    <td style={{ fontWeight: '700' }}>{row.class}</td>
+                                    <td>{(row.precision * 100).toFixed(1)}%</td>
+                                    <td>{(row.recall * 100).toFixed(1)}%</td>
+                                    <td style={{ fontWeight: '600', color: '#0d9488' }}>{row.f1.toFixed(3)}</td>
+                                    <td>{row.support}</td>
+                                  </tr>
+                                ))}
+                              </tbody>
+                            </table>
+                          </div>
+                        </div>
+                      )}
                     </div>
                   )}
                 </div>
