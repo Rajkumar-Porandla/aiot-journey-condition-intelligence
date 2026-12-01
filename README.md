@@ -36,6 +36,54 @@ An intelligent, software-only Advanced Internet of Things (AIoT) course project 
 
 ---
 
+## 🧠 Dataset & Machine Learning Methodology
+
+### 1. Synthetic Dataset Generation
+There is no external or third-party dataset—all training data is **synthetically generated programmatically in Python** and stored in `backend/ml/data/synthetic_journeys.csv` via `backend/ml/generate_dataset.py`.
+
+1. **Stochastic IoT Telemetry Simulation (`backend/app/core/sensor_model.py`):**
+   - Simulates **5,000 distinct product journeys** evenly distributed across the 5 product categories (`fruits_vegetables`, `dairy`, `frozen`, `pharmaceutical`, `flowers`).
+   - Uses the exact same **mean-reverting AR(1) / Ornstein–Uhlenbeck random walk** engine as the live sensor simulator.
+   - Randomly samples:
+     - **Simulation mode:** `NORMAL` (33%), `WARNING` (37%), `CRITICAL` (30%)
+     - **Excursion intensity:** `0.5` to `1.6`
+     - **Planned journey duration:** log-uniform between **3 and 120 hours**
+     - **Sampling interval:** `5`, `10`, `15`, `20`, or `30` simulated minutes
+   - Simulates realistic temperature spikes, humidity fluctuations, cooling-unit degradation drift (in `CRITICAL` mode), and transport delays (which double excursion probability while idling).
+2. **Mid-Journey & Final Snapshots:**
+   - Captures **3 snapshots per journey** (at `35%`, `65%`, and `100%` completion) so the trained models work reliably both *in-transit* and *after delivery*.
+   - **Total Dataset Size:** **15,000 rows** across **5,000 journeys** (`8,777` Low Risk, `2,456` Medium Risk, `3,767` High Risk).
+3. **Target Labelling (`backend/app/core/risk_formula.py`):**
+   - Each snapshot is summarized by `backend/app/core/exposure.py` (`analyze_readings`) and labelled (`0`–`100`) using a documented, product-specific exponential exposure formula plus Gaussian noise ($\mathcal{N}(0, 3)$):
+     $$\text{risk} = 0.40\,S_{\text{temp}} + 0.17\,S_{\text{hum}} + 0.13\,S_{\text{peak}} + 0.10\,S_{\text{dur}} + 0.10\,S_{\text{viol}} + 0.10\,S_{\text{long}} + \varepsilon$$
+   - Risk classes map from the numerical score: **Low Risk** (`< 35`), **Medium Risk** (`35–65`), and **High Risk** (`>= 65`).
+   - *Note: This formula is used strictly to generate training labels. Live application predictions are always inferred from the trained Scikit-learn models.*
+
+### 2. Models, Features & Training (`backend/ml/train_models.py`)
+- **Input Features (12 columns, defined in `backend/app/core/features.py`):**
+  - **7 Numeric Features:** `avg_temp`, `max_temp`, `avg_humidity`, `temp_exposure_hours`, `humidity_exposure_hours`, `journey_duration_hours`, `violation_count`
+  - **5 One-Hot Encoded Category Columns:** `cat_fruits_vegetables`, `cat_dairy`, `cat_frozen`, `cat_pharmaceutical`, `cat_flowers`
+- **Leakage-Free Split:** `GroupShuffleSplit` grouped by `journey_id` (`80/20` split → **4,000 training journeys / 12,000 rows** and **1,000 unseen test journeys / 3,000 rows**), guaranteeing snapshots from the same journey never span both sets.
+
+| Model | Algorithm (Scikit-learn) | Output | Hyperparameters | Saved Artifact |
+|---|---|---|---|---|
+| **Model A (Classification)** | `RandomForestClassifier` | `Low Risk`, `Medium Risk`, `High Risk` (+ probabilities) | `n_estimators=150`, `max_depth=16`, `min_samples_leaf=3`, `class_weight="balanced"`, `random_state=42` | `backend/ml/models/risk_classifier.joblib` |
+| **Model B (Regression)** | `RandomForestRegressor` | Continuous Risk Score (`0.0` – `100.0`) | `n_estimators=150`, `max_depth=16`, `min_samples_leaf=3`, `random_state=42` | `backend/ml/models/risk_regressor.joblib` |
+
+- **Held-Out Test Evaluation (`backend/ml/models/metrics.json`):**
+  - **Classifier:** Accuracy **94.53%** | Macro Precision **91.48%** | Macro Recall **94.19%** | Macro F1 **92.48%** | Weighted F1 **94.75%**
+  - **Regressor:** MAE **2.99 points** | RMSE **4.10 points** | $R^2$ **0.9856**
+
+### 3. Explainable AI (XAI) Algorithms
+1. **Local Explanations — Saabas Tree Path Contributions (`backend/app/core/explain.py`):**
+   - Traces each shipment's decision path across all 150 decision trees in the Random Forest (`TreeInterpreter` method), summing split-level value changes per feature and averaging across trees so that $\text{prediction} = \text{base\_value} + \sum_i \text{contribution}_i$.
+   - Computed dynamically for every shipment prediction and What-If simulation in `backend/app/services/ml_service.py`.
+2. **Global Feature Importance — Grouped Permutation Importance (`backend/ml/train_models.py`):**
+   - Evaluated on the 1,000 held-out test journeys (5 repeats per feature; one-hot category columns permuted jointly) measuring the drop in Accuracy / $R^2$.
+   - Primary risk drivers identified: **Temperature exposure duration**, **Humidity exposure duration**, **Maximum temperature**, and **Journey duration**.
+
+---
+
 ## 📁 Project Architecture
 
 ```
