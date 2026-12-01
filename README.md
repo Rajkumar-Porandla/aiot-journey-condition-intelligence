@@ -208,6 +208,8 @@ There is no external or third-party dataset—all training data is **synthetical
 5. `exposure_alerts` — duration-aware exposure episodes, peak values, severity, active state
 6. `ml_predictions` — persisted risk class, probabilities, score, features, and XAI breakdown
 7. `simulation_scenarios` — saved What-If counterfactual comparisons (isolated from real telemetry)
+8. `dataset_cases` — built-in Default Dataset Case + user-uploaded custom CSV cases, schema metadata, hyperparameters, and trained metrics
+9. `case_predictions` — single interactive prediction history with Saabas XAI attributions per dataset case
 
 ### REST API Endpoints
 
@@ -219,7 +221,8 @@ There is no external or third-party dataset—all training data is **synthetical
 | **Shipments** | `GET /api/shipments` · `POST /api/shipments` · `GET /api/shipments/:id` · `PUT /api/shipments/:id` · `DELETE /api/shipments/:id` *(admin)* · `GET /api/shipments/locations` |
 | **IoT Simulation** | `POST /api/simulation/start/:id` · `POST /api/simulation/pause/:id` · `POST /api/simulation/resume/:id` · `POST /api/simulation/stop/:id` · `POST /api/simulation/complete/:id` · `GET /api/readings/:shipment_id` |
 | **Exposure Alerts** | `GET /api/alerts` · `GET /api/alerts/:shipment_id` |
-| **ML, XAI & What-If** | `GET /api/ml/metrics` · `POST /api/predict/:shipment_id` · `GET /api/predictions/:shipment_id` · `POST /api/simulator/what-if` · `GET /api/simulator/scenarios/:shipment_id` |
+| **ML, XAI & What-If** | `GET /api/ml/metrics` · `GET /api/ml/dataset` · `POST /api/predict/:shipment_id` · `GET /api/predictions/:shipment_id` · `POST /api/simulator/what-if` · `GET /api/simulator/scenarios/:shipment_id` |
+| **Dataset & Model Cases** | `GET /api/cases` · `GET /api/cases/:id` · `POST /api/cases` *(CSV upload)* · `POST /api/cases/:id/train` · `POST /api/cases/:id/predict` · `POST /api/cases/:id/predict-batch` · `GET /api/cases/:id/dataset` · `DELETE /api/cases/:id` |
 | **Comparison & PDF** | `POST /api/compare` · `GET /api/reports/:shipment_id/pdf` |
 
 ---

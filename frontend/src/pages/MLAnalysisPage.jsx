@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { NavLink } from 'react-router-dom';
 import { Chart as ChartJS, CategoryScale, LinearScale, BarElement, Title, Tooltip, Legend } from 'chart.js';
 import { Bar } from 'react-chartjs-2';
 import { api } from '../services/api';
@@ -95,13 +96,18 @@ export default function MLAnalysisPage() {
       <div className="card" style={{ borderLeft: '4px solid #0d9488', marginBottom: '24px' }}>
         <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
           <h2 className="card-title">Dual Machine Learning Prediction Engine</h2>
-          <a
-            href={api.getDatasetCsvUrl()}
-            download="generated_dataset.csv"
-            className="btn btn-secondary btn-sm"
-          >
-            Download Dataset (generated_dataset.csv)
-          </a>
+          <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+            <NavLink to="/cases" className="btn btn-primary btn-sm">
+              Upload Custom Dataset / Manage Cases →
+            </NavLink>
+            <a
+              href={api.getDatasetCsvUrl()}
+              download="generated_dataset.csv"
+              className="btn btn-secondary btn-sm"
+            >
+              Download Dataset (CSV)
+            </a>
+          </div>
         </div>
         <p style={{ fontSize: '13px', color: '#475569', marginTop: '6px', lineHeight: '1.5' }}>
           This system deploys two genuine, trained Random Forest models: a <b>Random Forest Classifier</b> for qualitative risk tiering

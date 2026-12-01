@@ -19,6 +19,7 @@ export default function Sidebar({ isOpen, onClose }) {
     { label: 'Live Monitoring', path: '/monitoring', icon: '🛰️' },
     { label: 'Exposure Alerts', path: '/alerts', icon: '⚠️' },
     { label: 'ML Risk Analysis', path: '/ml-analysis', icon: '🧠' },
+    { label: 'Dataset & ML Cases', path: '/cases', icon: '📂' },
     { label: 'What-If Simulator', path: '/what-if', icon: '🎛️' },
     { label: 'Shipment Comparison', path: '/compare', icon: '⚖️' },
     { label: 'Journey Reports', path: '/reports', icon: '📄' },

@@ -98,6 +98,8 @@ class Config:
     SIM_ON_DEMAND_STEP = os.environ.get("SIM_ON_DEMAND_STEP", "1" if IS_VERCEL else "0") == "1"
 
     MODEL_DIR = Path(os.environ.get("MODEL_DIR", str(ML_DIR / "models")))
+    CASES_DIR = Path(os.environ.get("CASES_DIR", str(INSTANCE_DIR / "cases")))
+    MAX_CONTENT_LENGTH = 12 * 1024 * 1024  # 12 MB safety ceiling for CSV uploads
 
     TESTING = False
 

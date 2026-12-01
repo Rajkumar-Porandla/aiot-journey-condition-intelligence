@@ -26,9 +26,10 @@ def create_app(config_class=Config, start_engine=None):
 
     with app.app_context():
         db.create_all()
-        from .services.seed import ensure_default_profiles
+        from .services.seed import ensure_default_dataset_case, ensure_default_profiles
 
         ensure_default_profiles()
+        ensure_default_dataset_case()
 
     from .services import ml_service
 

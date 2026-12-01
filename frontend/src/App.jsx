@@ -9,6 +9,7 @@ import CreateShipmentPage from './pages/CreateShipmentPage';
 import MonitoringPage from './pages/MonitoringPage';
 import AlertsPage from './pages/AlertsPage';
 import MLAnalysisPage from './pages/MLAnalysisPage';
+import DatasetCasesPage from './pages/DatasetCasesPage';
 import WhatIfPage from './pages/WhatIfPage';
 import ComparePage from './pages/ComparePage';
 import ReportsPage from './pages/ReportsPage';
@@ -29,6 +30,7 @@ export default function App() {
             <Route path="monitoring" element={<MonitoringPage />} />
             <Route path="alerts" element={<AlertsPage />} />
             <Route path="ml-analysis" element={<MLAnalysisPage />} />
+            <Route path="cases" element={<DatasetCasesPage />} />
             <Route path="what-if" element={<WhatIfPage />} />
             <Route path="compare" element={<ComparePage />} />
             <Route path="reports" element={<ReportsPage />} />

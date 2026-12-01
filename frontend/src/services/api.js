@@ -80,6 +80,73 @@ export async function apiRequest(endpoint, options = {}) {
   return data;
 }
 
+export async function apiFormRequest(endpoint, formData, method = 'POST') {
+  const url = `${BASE_URL}${endpoint}`;
+  const headers = {};
+  const token = getAuthToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, {
+    method,
+    headers,
+    body: formData,
+  });
+
+  if (response.status === 401) {
+    setAuthToken(null);
+    setSavedUser(null);
+    if (!window.location.pathname.includes('/login')) {
+      window.dispatchEvent(new CustomEvent('aiot:unauthorized'));
+    }
+  }
+
+  const contentType = response.headers.get('content-type') || '';
+  const data = contentType.includes('application/json') ? await response.json() : await response.text();
+
+  if (!response.ok) {
+    const errorMsg = data?.error || data?.message || `Request failed with status ${response.status}`;
+    const err = new Error(errorMsg);
+    err.status = response.status;
+    err.data = data;
+    throw err;
+  }
+
+  return data;
+}
+
+export async function apiFormDownload(endpoint, formData, fallbackFilename) {
+  const url = `${BASE_URL}${endpoint}`;
+  const headers = {};
+  const token = getAuthToken();
+  if (token) {
+    headers['Authorization'] = `Bearer ${token}`;
+  }
+
+  const response = await fetch(url, {
+    method: 'POST',
+    headers,
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const contentType = response.headers.get('content-type') || '';
+    const errBody = contentType.includes('application/json') ? await response.json() : null;
+    throw new Error(errBody?.error || `Download failed with status ${response.status}`);
+  }
+
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = objectUrl;
+  link.download = fallbackFilename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(objectUrl);
+}
+
 export const api = {
   // Auth
   login: (credentials) => apiRequest('/auth/login', { method: 'POST', body: JSON.stringify(credentials) }),
@@ -127,5 +194,16 @@ export const api = {
 
   // Reports
   getPdfReportUrl: (shipmentId) => `/api/reports/${shipmentId}/pdf`,
+
+  // Dataset & Model Cases
+  getCases: () => apiRequest('/cases'),
+  getCase: (id) => apiRequest(`/cases/${id}`),
+  createCase: (formData) => apiFormRequest('/cases', formData, 'POST'),
+  trainCase: (id, config) => apiRequest(`/cases/${id}/train`, { method: 'POST', body: JSON.stringify(config) }),
+  predictCase: (id, parameters) => apiRequest(`/cases/${id}/predict`, { method: 'POST', body: JSON.stringify({ parameters }) }),
+  predictCaseBatch: (id, formData) => apiFormRequest(`/cases/${id}/predict-batch`, formData, 'POST'),
+  downloadCaseBatchCsv: (id, formData, filename) => apiFormDownload(`/cases/${id}/predict-batch?format=csv`, formData, filename),
+  getCaseDatasetUrl: (id) => `/api/cases/${id}/dataset`,
+  deleteCase: (id) => apiRequest(`/cases/${id}`, { method: 'DELETE' }),
 };
 

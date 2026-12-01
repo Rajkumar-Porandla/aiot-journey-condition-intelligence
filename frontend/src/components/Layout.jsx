@@ -13,6 +13,7 @@ export default function Layout() {
     if (path.startsWith('/monitoring')) return 'Live Telemetry';
     if (path.startsWith('/alerts')) return 'Exposure Alerts';
     if (path.startsWith('/ml-analysis')) return 'ML Risk Engine';
+    if (path.startsWith('/cases')) return 'Dataset & Model Cases';
     if (path.startsWith('/what-if')) return 'What-If Simulator';
     if (path.startsWith('/compare')) return 'Shipment Comparison';
     if (path.startsWith('/reports')) return 'Journey Reports';

@@ -419,3 +419,136 @@ class SimulationScenario(db.Model):
             "created_at": iso(self.created_at),
         }
 
+
+# --------------------------------------------------------------------------
+# Dataset & ML Cases (Default built-in case + user-uploaded custom cases)
+# --------------------------------------------------------------------------
+class DatasetCase(db.Model):
+    __tablename__ = "dataset_cases"
+
+    TASK_TYPES = ("classification", "regression", "dual")
+    STATUSES = ("draft", "trained", "failed")
+
+    id = db.Column(db.Integer, primary_key=True)
+    slug = db.Column(db.String(80), unique=True, nullable=False, index=True)
+    name = db.Column(db.String(120), unique=True, nullable=False)
+    description = db.Column(db.Text, nullable=False, default="")
+    is_default = db.Column(db.Boolean, nullable=False, default=False, index=True)
+
+    dataset_filename = db.Column(db.String(255), nullable=False)
+    row_count = db.Column(db.Integer, nullable=False, default=0)
+    column_count = db.Column(db.Integer, nullable=False, default=0)
+    columns_meta = db.Column(db.JSON, nullable=False, default=list)
+    preview_rows = db.Column(db.JSON, nullable=False, default=list)
+
+    task_type = db.Column(db.String(24), nullable=False, default="classification")
+    feature_columns = db.Column(db.JSON, nullable=False, default=list)
+    class_target = db.Column(db.String(120))
+    reg_target = db.Column(db.String(120))
+    group_column = db.Column(db.String(120))
+    hyperparameters = db.Column(db.JSON, nullable=False, default=dict)
+
+    status = db.Column(db.String(24), nullable=False, default="draft", index=True)
+    error_message = db.Column(db.Text)
+    metrics = db.Column(db.JSON)
+    model_version = db.Column(db.String(64))
+
+    created_by_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow)
+    updated_at = db.Column(db.DateTime, nullable=False, default=utcnow, onupdate=utcnow)
+    trained_at = db.Column(db.DateTime)
+
+    created_by = db.relationship("User")
+    predictions = db.relationship(
+        "CasePrediction",
+        back_populates="dataset_case",
+        cascade="all, delete-orphan",
+        passive_deletes=True,
+        lazy="dynamic",
+    )
+
+    def to_summary(self):
+        clf_m = (self.metrics or {}).get("classification")
+        reg_m = (self.metrics or {}).get("regression")
+        return {
+            "id": self.id,
+            "slug": self.slug,
+            "name": self.name,
+            "description": self.description,
+            "is_default": self.is_default,
+            "dataset_filename": self.dataset_filename,
+            "row_count": self.row_count,
+            "column_count": self.column_count,
+            "task_type": self.task_type,
+            "feature_columns": self.feature_columns or [],
+            "class_target": self.class_target,
+            "reg_target": self.reg_target,
+            "group_column": self.group_column,
+            "status": self.status,
+            "model_version": self.model_version,
+            "headline_metrics": {
+                "accuracy": clf_m.get("accuracy") if clf_m else None,
+                "f1_macro": clf_m.get("f1_macro") if clf_m else None,
+                "r2": reg_m.get("r2") if reg_m else None,
+                "mae": reg_m.get("mae") if reg_m else None,
+            },
+            "prediction_count": self.predictions.count(),
+            "created_by": self.created_by.username if self.created_by else "system",
+            "created_by_id": self.created_by_id,
+            "created_at": iso(self.created_at),
+            "trained_at": iso(self.trained_at),
+        }
+
+    def to_dict(self, include_predictions=True):
+        data = self.to_summary()
+        data.update(
+            {
+                "columns_meta": self.columns_meta or [],
+                "preview_rows": self.preview_rows or [],
+                "hyperparameters": self.hyperparameters or {},
+                "error_message": self.error_message,
+                "metrics": self.metrics,
+                "updated_at": iso(self.updated_at),
+            }
+        )
+        if include_predictions:
+            recent = (
+                self.predictions.order_by(CasePrediction.created_at.desc(), CasePrediction.id.desc())
+                .limit(20)
+                .all()
+            )
+            data["recent_predictions"] = [p.to_dict() for p in recent]
+        return data
+
+
+class CasePrediction(db.Model):
+    __tablename__ = "case_predictions"
+
+    id = db.Column(db.Integer, primary_key=True)
+    case_id = db.Column(
+        db.Integer, db.ForeignKey("dataset_cases.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    user_id = db.Column(db.Integer, db.ForeignKey("users.id", ondelete="SET NULL"))
+    input_parameters = db.Column(db.JSON, nullable=False)
+    predicted_class = db.Column(db.String(120))
+    class_probabilities = db.Column(db.JSON)
+    predicted_score = db.Column(db.Float)
+    explanation = db.Column(db.JSON, nullable=False, default=dict)
+    created_at = db.Column(db.DateTime, nullable=False, default=utcnow, index=True)
+
+    dataset_case = db.relationship("DatasetCase", back_populates="predictions")
+    user = db.relationship("User")
+
+    def to_dict(self):
+        return {
+            "id": self.id,
+            "case_id": self.case_id,
+            "created_by": self.user.username if self.user else None,
+            "input_parameters": self.input_parameters,
+            "predicted_class": self.predicted_class,
+            "class_probabilities": self.class_probabilities,
+            "predicted_score": round(self.predicted_score, 4) if self.predicted_score is not None else None,
+            "explanation": self.explanation,
+            "created_at": iso(self.created_at),
+        }
+

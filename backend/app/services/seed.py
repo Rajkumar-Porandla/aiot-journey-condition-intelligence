@@ -8,8 +8,8 @@ from ..core import exposure, sensor_model
 from ..core.locations import LOCATIONS
 from ..core.product_defaults import CATEGORY_KEYS, default_profile
 from ..extensions import db
-from ..models import ExposureAlert, MLPrediction, ProductProfile, SensorReading, Shipment, User
-from . import ml_service
+from ..models import DatasetCase, ExposureAlert, MLPrediction, ProductProfile, SensorReading, Shipment, User, utcnow
+from . import case_ml_service, ml_service
 from .simulation_engine import new_alert_code
 
 DEMO_SHIPMENTS = [
@@ -107,9 +107,29 @@ def ensure_default_profiles():
         db.session.rollback()
 
 
+def ensure_default_dataset_case():
+    """Ensure the built-in Default Cold-Chain Dataset Case exists in the database."""
+    existing = DatasetCase.query.filter_by(is_default=True).first()
+    if existing:
+        return existing
+    payload = case_ml_service.build_default_case_payload()
+    default_case = DatasetCase(
+        **payload,
+        trained_at=utcnow(),
+    )
+    db.session.add(default_case)
+    try:
+        db.session.commit()
+    except IntegrityError:
+        db.session.rollback()
+        return DatasetCase.query.filter_by(is_default=True).first()
+    return default_case
+
+
 def seed_database():
-    """Seed initial users, default profiles, and realistic demo shipments."""
+    """Seed initial users, default profiles, default dataset case, and realistic demo shipments."""
     ensure_default_profiles()
+    ensure_default_dataset_case()
 
     admin = User.query.filter_by(username="admin").first()
     if not admin:
