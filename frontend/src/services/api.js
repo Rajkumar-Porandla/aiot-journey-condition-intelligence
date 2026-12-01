@@ -118,6 +118,7 @@ export const api = {
 
   // ML & Predictions
   getMLMetrics: () => apiRequest('/ml/metrics'),
+  getDatasetCsvUrl: () => '/api/ml/dataset',
   predictShipment: (id) => apiRequest(`/predict/${id}`, { method: 'POST' }),
   getShipmentPredictions: (id) => apiRequest(`/predictions/${id}`),
   runWhatIf: (data) => apiRequest('/simulator/what-if', { method: 'POST', body: JSON.stringify(data) }),

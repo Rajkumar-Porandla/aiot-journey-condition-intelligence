@@ -90,3 +90,12 @@ def test_pdf_report_generation(client):
     assert pdf_res.headers["Content-Type"] == "application/pdf"
     assert len(pdf_res.data) > 1000  # valid pdf bytes
 
+
+def test_dataset_csv_download(client):
+    res = client.get("/api/ml/dataset")
+    assert res.status_code == 200
+    assert "text/csv" in res.headers["Content-Type"]
+    assert "attachment" in res.headers.get("Content-Disposition", "")
+    assert "generated_dataset.csv" in res.headers.get("Content-Disposition", "")
+    assert res.data.startswith(b"journey_id,snapshot,product_category,")
+

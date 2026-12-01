@@ -1,7 +1,10 @@
 """ML predictions, evaluation metrics, What-If simulator, and multi-shipment comparison."""
-from flask import Blueprint, g, jsonify, request
+from pathlib import Path
+
+from flask import Blueprint, g, jsonify, request, send_file
 
 from ..auth import login_required
+from ..config import ML_DIR
 from ..core.features import NUMERIC_FEATURES, public_features
 from ..extensions import db
 from ..models import MLPrediction, Shipment, SimulationScenario
@@ -30,6 +33,20 @@ def get_ml_metrics():
         return jsonify({"metrics": metrics})
     except ml_service.ModelUnavailable as exc:
         raise ApiError(str(exc), 503)
+
+
+@ml_bp.get("/ml/dataset")
+def download_dataset_csv():
+    """Download the generated synthetic training dataset as generated_dataset.csv."""
+    dataset_path = Path(ML_DIR) / "data" / "synthetic_journeys.csv"
+    if not dataset_path.exists():
+        raise ApiError("Generated dataset file not found.", 404)
+    return send_file(
+        dataset_path,
+        mimetype="text/csv",
+        as_attachment=True,
+        download_name="generated_dataset.csv",
+    )
 
 
 @ml_bp.post("/predict/<int:shipment_id>")

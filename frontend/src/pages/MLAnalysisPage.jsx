@@ -93,8 +93,17 @@ export default function MLAnalysisPage() {
     <div>
       {/* Module Banner */}
       <div className="card" style={{ borderLeft: '4px solid #0d9488', marginBottom: '24px' }}>
-        <h2 className="card-title">Dual Machine Learning Prediction Engine</h2>
-        <p style={{ fontSize: '13px', color: '#475569', marginTop: '4px', lineHeight: '1.5' }}>
+        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px' }}>
+          <h2 className="card-title">Dual Machine Learning Prediction Engine</h2>
+          <a
+            href={api.getDatasetCsvUrl()}
+            download="generated_dataset.csv"
+            className="btn btn-secondary btn-sm"
+          >
+            Download Dataset (generated_dataset.csv)
+          </a>
+        </div>
+        <p style={{ fontSize: '13px', color: '#475569', marginTop: '6px', lineHeight: '1.5' }}>
           This system deploys two genuine, trained Random Forest models: a <b>Random Forest Classifier</b> for qualitative risk tiering
           (Low / Medium / High Risk) and a <b>Random Forest Regressor</b> for numerical risk score estimation (0–100).
           Trained on over 5,000 synthetic transportation journeys using grouped validation by journey ID to prevent data leakage.
