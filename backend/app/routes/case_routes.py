@@ -94,7 +94,7 @@ def create_case():
     raw_bytes = upload.read()
     df = case_ml_service.read_csv_bytes(raw_bytes)
     columns_meta, preview_rows = case_ml_service.profile_dataframe(df)
-    suggested = case_ml_service.infer_default_config(columns_meta)
+    suggested = case_ml_service.infer_default_config(columns_meta, row_count=len(df))
 
     case = DatasetCase(
         slug=case_ml_service.make_slug(name),

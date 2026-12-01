@@ -203,8 +203,8 @@ def profile_dataframe(df: pd.DataFrame) -> tuple[list, list]:
     return columns_meta, preview_rows
 
 
-def infer_default_config(columns_meta: list) -> dict:
-    """Suggest sensible initial task_type, targets, and features for a newly uploaded CSV."""
+def infer_default_config(columns_meta: list, row_count: int = None) -> dict:
+    """Suggest sensible initial task_type, targets, group column, and features for a CSV."""
     names = [c["name"] for c in columns_meta]
     col_map = {c["name"]: c for c in columns_meta}
 
@@ -219,27 +219,50 @@ def infer_default_config(columns_meta: list) -> dict:
             "feature_columns": features,
         }
 
-    # General heuristic: last column is target; exclude obvious id columns from features
+    # Identify ID-like columns (and pick a repeating one as group_column to prevent leakage)
+    id_like = [c for c in names if c.lower() in ("id", "row_id", "index", "uuid") or c.lower().endswith("_id")]
+    id_set = set(id_like)
+    group_column = None
+    for cid in id_like:
+        u = col_map[cid]["unique_count"]
+        if u >= 5 and (row_count is None or u <= row_count * 0.85):
+            group_column = cid
+            break
+
+    # General heuristic: last column is target; detect dual score+status trailing pairs
+    score_keywords = ("score", "index", "risk", "spoilage", "rating", "damage")
     target_col = names[-1]
     target_meta = col_map[target_col]
-    id_like = {c for c in names if c.lower() in ("id", "row_id", "index", "uuid") or c.lower().endswith("_id")}
 
     if target_meta["dtype"] == "categorical" or target_meta["unique_count"] <= 10:
+        class_target = target_col
+        reg_target = None
         task_type = "classification"
-        class_target, reg_target = target_col, None
+        # Check if the preceding column is a numeric score/index companion target
+        if len(names) >= 3:
+            prev_col = names[-2]
+            prev_meta = col_map[prev_col]
+            if (
+                prev_col not in id_set
+                and prev_meta["dtype"] == "numeric"
+                and any(kw in prev_col.lower() for kw in score_keywords)
+            ):
+                task_type = "dual"
+                reg_target = prev_col
     else:
         task_type = "regression"
         class_target, reg_target = None, target_col
 
-    features = [c for c in names if c != target_col and c not in id_like]
+    excluded = {c for c in (class_target, reg_target, group_column) if c} | id_set
+    features = [c for c in names if c not in excluded]
     if not features:
-        features = [c for c in names if c != target_col]
+        features = [c for c in names if c not in (class_target, reg_target)]
 
     return {
         "task_type": task_type,
         "class_target": class_target,
         "reg_target": reg_target,
-        "group_column": None,
+        "group_column": group_column,
         "feature_columns": features,
     }
 

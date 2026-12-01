@@ -799,7 +799,7 @@ export default function DatasetCasesPage() {
                       {/* Hyperparameters */}
                       <div className="form-grid">
                         <div className="form-group">
-                          <label className="form-label">Trees (`n_estimators`): {trainTrees}</label>
+                          <label className="form-label">Trees (n_estimators): {trainTrees}</label>
                           <input type="range" min="20" max="200" step="10" value={trainTrees} onChange={(e) => setTrainTrees(Number(e.target.value))} />
                         </div>
                         <div className="form-group">
@@ -833,7 +833,7 @@ export default function DatasetCasesPage() {
                 <div className="alert-box alert-info">
                   <span>
                     The <b>Default Cold-Chain Dataset Case</b> is pre-trained on 15,000 snapshots (5,000 simulated journeys)
-                    using `GroupShuffleSplit` by `journey_id`. To train on custom parameters, click <b>+ New Dataset Case</b>.
+                    using <code>GroupShuffleSplit</code> by <code>journey_id</code>. To train on custom parameters, click <b>+ New Dataset Case</b>.
                   </span>
                 </div>
               )}
@@ -881,6 +881,27 @@ export default function DatasetCasesPage() {
                       </span>
                     </div>
                   </div>
+
+                  {!activeCase.is_default && (() => {
+                    const posSum = permItems.reduce((acc, it) => acc + Math.max(0, it.importance), 0);
+                    const top = permItems[0];
+                    const topShare = posSum > 0 && top ? Math.max(0, top.importance) / posSum : 0;
+                    const highAcc = (activeCase.metrics.classification?.accuracy || 0) >= 0.98;
+                    const highR2 = (activeCase.metrics.regression?.r2 || 0) >= 0.995;
+                    if (permItems.length >= 2 && topShare >= 0.85 && (highAcc || highR2)) {
+                      return (
+                        <div className="alert-box alert-warning" style={{ marginBottom: '16px' }}>
+                          <span>
+                            <b>Possible Target Leakage Detected:</b> <code>{top.label}</code> accounts for{' '}
+                            <b>{(topShare * 100).toFixed(0)}%</b> of total permutation importance while model score is
+                            near-perfect. Check whether <code>{top.label}</code> is derived from the target column (if so,
+                            uncheck it from Input Features or switch to <b>Dual</b> mode).
+                          </span>
+                        </div>
+                      );
+                    }
+                    return null;
+                  })()}
 
                   {permItems.length > 0 && (
                     <div className="card">
