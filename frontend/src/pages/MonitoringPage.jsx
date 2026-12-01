@@ -83,9 +83,11 @@ export default function MonitoringPage() {
     };
   }, [selectedShipmentId]);
 
-  // Initialize Leaflet Map once and handle unmount cleanup
+  const hasMapContainer = Boolean(!loading && currentShipment);
+
+  // Initialize Leaflet Map once the map container mounts, and clean up on unmount
   useEffect(() => {
-    if (!mapContainerRef.current) return;
+    if (!hasMapContainer || !mapContainerRef.current) return undefined;
 
     if (!leafletMapRef.current) {
       const map = L.map(mapContainerRef.current, {
@@ -94,11 +96,19 @@ export default function MonitoringPage() {
 
       L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
         attribution: '&copy; OpenStreetMap contributors',
+        maxZoom: 18,
       }).addTo(map);
 
       const markersGroup = L.layerGroup().addTo(map);
       markersLayerRef.current = markersGroup;
       leafletMapRef.current = map;
+
+      // Ensure Leaflet computes container dimensions after layout paints
+      requestAnimationFrame(() => {
+        if (leafletMapRef.current) {
+          leafletMapRef.current.invalidateSize();
+        }
+      });
     }
 
     return () => {
@@ -111,13 +121,13 @@ export default function MonitoringPage() {
         lastShipmentIdRef.current = null;
       }
     };
-  }, []);
+  }, [hasMapContainer]);
 
   // Update bounds & origin/destination markers when shipment changes
   useEffect(() => {
     const map = leafletMapRef.current;
     const markersGroup = markersLayerRef.current;
-    if (!map || !markersGroup || !currentShipment) return;
+    if (!hasMapContainer || !map || !markersGroup || !currentShipment) return;
 
     if (lastShipmentIdRef.current !== currentShipment.id) {
       lastShipmentIdRef.current = currentShipment.id;
@@ -134,6 +144,15 @@ export default function MonitoringPage() {
         truckMarkerRef.current.remove();
         truckMarkerRef.current = null;
       }
+
+      // Dashed planned corridor between origin and destination
+      L.polyline(
+        [
+          [currentShipment.source_lat, currentShipment.source_lon],
+          [currentShipment.destination_lat, currentShipment.destination_lon],
+        ],
+        { color: '#94a3b8', weight: 2, dashArray: '6, 8', opacity: 0.7 }
+      ).addTo(markersGroup);
 
       // Add origin and destination markers into the layer group
       L.circleMarker([currentShipment.source_lat, currentShipment.source_lon], {
@@ -161,14 +180,15 @@ export default function MonitoringPage() {
         [currentShipment.source_lat, currentShipment.source_lon],
         [currentShipment.destination_lat, currentShipment.destination_lon]
       );
+      map.invalidateSize();
       map.fitBounds(bounds, { padding: [50, 50], maxZoom: 8 });
     }
-  }, [currentShipment]);
+  }, [currentShipment, hasMapContainer]);
 
   // Update Truck Position and Route Polyline on telemetry updates
   useEffect(() => {
     const map = leafletMapRef.current;
-    if (!map || !currentShipment) return;
+    if (!hasMapContainer || !map || !currentShipment) return;
 
     const latest = telemetry?.latest_reading;
     const currentLat = latest ? latest.latitude : currentShipment.source_lat;
@@ -194,11 +214,11 @@ export default function MonitoringPage() {
         routePolylineRef.current = L.polyline(latlngs, {
           color: '#0d9488',
           weight: 4,
-          opacity: 0.8,
+          opacity: 0.85,
         }).addTo(map);
       }
     }
-  }, [currentShipment, telemetry]);
+  }, [currentShipment, telemetry, hasMapContainer]);
 
   const handleControl = async (action) => {
     if (!currentShipment) return;
@@ -379,6 +399,10 @@ export default function MonitoringPage() {
                       ⏹ Stop
                     </button>
                   </>
+                ) : currentShipment.status === 'Completed' ? (
+                  <span className="badge badge-completed" style={{ padding: '6px 12px', fontSize: '12.5px' }}>
+                    ✓ Journey Completed
+                  </span>
                 ) : (
                   <button onClick={() => handleControl('start')} className="btn btn-primary btn-sm" disabled={actionLoading}>
                     🚀 Start Virtual Journey
